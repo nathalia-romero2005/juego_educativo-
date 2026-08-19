@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Coraline & Wybie: Spec Software Puzzle</title>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-color: #05060a;
+      --panel-bg: #0f121d;
+      --accent-coraline: #00e5ff;
+      --accent-wybie: #ff9e00;
+      --accent-green: #00ff66;
+      --accent-red: #ff0055;
+      --accent-purple: #8a2be2;
+      --text-color: #ffffff;
+    }
+
+    * { box-sizing: border-box; user-select: none; }
+
+    body {
+      margin: 0;
+      padding: 10px;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      font-family: 'Press Start 2P', monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      image-rendering: pixelated;
+    }
+
+    #game-container {
+      width: 100%;
+      max-width: 850px;
+      background: var(--panel-bg);
+      border: 4px solid var(--accent-purple);
+      box-shadow: 0 0 25px rgba(138, 43, 226, 0.4);
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+    }
+
+    /* HUD Header */
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #080a0f;
+      padding: 10px 15px;
+      border: 3px solid #222638;
+    }
+
+    .lives-container {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .life-symbol {
+      width: 28px;
+      height: 28px;
+      border: 2px solid var(--accent-purple);
+      background: #1c132b;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 14px;
+      box-shadow: 2px 2px 0px #000;
+    }
+
+    .life-symbol.lost {
+      background: #111;
+      border-color: #444;
+      opacity: 0.3;
+      filter: grayscale(1);
+    }
+
+    .controls-hint {
+      font-size: 8px;
+      color: #aaa;
+      line-height: 1.4;
+    }
+
+    .score-area {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .score {
+      color: var(--accent-green);
+      font-size: 10px;
+    }
+
+    /* Game World Canvas */
+    canvas {
+      background: #030406;
+      border: 3px solid #1f2438;
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    /* Terminal Overlay */
+    .puzzle-overlay {
+      display: none;
+      position: absolute;
+      top: 60px;
+      left: 15px;
+      right: 15px;
+      bottom: 15px;
+      background: rgba(8, 10, 16, 0.96);
+      border: 4px solid var(--accent-coraline);
+      padding: 20px;
+      flex-direction: column;
+      justify-content: space-between;
+      z-index: 5;
+    }
+
+    .puzzle-overlay.active { display: flex; }
+
+    .puzzle-title {
+      font-size: 11px;
+      color: var(--accent-coraline);
+      margin: 0 0 8px 0;
+    }
+
+    .puzzle-desc {
+      font-size: 8px;
+      color: #ccc;
+      line-height: 1.5;
+      background: #151924;
+      padding: 8px;
+      border-left: 3px solid var(--accent-wybie);
+    }
+
+    .puzzle-board {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin: 10px 0;
+      min-height: 140px;
+      justify-content: center;
+    }
+
+    .slots-container, .pieces-container {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+
+    .slot, .piece {
+      padding: 10px;
+      font-family: 'Press Start 2P', monospace;
+      font-size: 7.5px;
+      line-height: 1.4;
+      text-align: center;
+      border: 2px solid;
+    }
+
+    .slot {
+      background: #101420;
+      border-color: #2e3856;
+      color: #64748b;
+      min-width: 170px;
+      min-height: 45px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-style: dashed;
+    }
+
+    .slot.highlight {
+      border-color: var(--accent-coraline);
+      background: #1a233a;
+    }
+
+    .piece {
+      background: #2b1a4a;
+      border-color: var(--accent-purple);
+      color: #fff;
+      cursor: grab;
+      box-shadow: 3px 3px 0px #000;
+      max-width: 320px;
+    }
+
+    .piece.correct {
+      background: var(--accent-green);
+      border-color: #b9fbc0;
+      color: #000;
+      cursor: default;
+      box-shadow: none;
+    }
+
+    /* Buttons & Feedback */
+    .puzzle-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .btn {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 8px;
+      padding: 8px 12px;
+      background: #1b1e2e;
+      color: #fff;
+      border: 2px solid #444;
+      cursor: pointer;
+      box-shadow: 2px 2px 0px #000;
+    }
+
+    .btn:hover { background: #2a2e45; }
+    .btn-restart { border-color: var(--accent-red); color: var(--accent-red); }
+    .btn-hint { border-color: var(--accent-coraline); color: var(--accent-coraline); }
+    .btn-next { border-color: var(--accent-green); color: var(--accent-green); display: none; }
+
+    .feedback {
+      font-size: 8.5px;
+      color: var(--accent-green);
+      text-align: center;
+      min-height: 15px;
+      line-height: 1.4;
+    }
+
+    .feedback.error { color: var(--accent-red); }
+
+    /* Modal & Door Animation */
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.9);
+      justify-content: center;
+      align-items: center;
+      z-index: 10;
+    }
+
+    .modal-content {
+      background: var(--panel-bg);
+      border: 4px solid var(--accent-purple);
+      padding: 20px;
+      max-width: 480px;
+      text-align: center;
+      box-shadow: 6px 6px 0px #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .modal-content p { font-size: 8.5px; line-height: 1.6; margin: 15px 0; }
+
+    /* Visual Secret Door */
+    .door-container {
+      width: 60px;
+      height: 90px;
+      background: #11091c;
+      border: 3px solid #8a2be2;
+      position: relative;
+      overflow: hidden;
+      margin: 10px auto;
+      box-shadow: 0 0 15px #8a2be2;
+    }
+
+    .door-panel {
+      width: 100%;
+      height: 100%;
+      background: #3b1d5a;
+      border-right: 2px solid #200e33;
+      transition: transform 1.2s cubic-bezier(0.4, 0, 0.2, 1);
+      transform-origin: left;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 6px;
+    }
+
+    .door-knob {
+      width: 6px;
+      height: 6px;
+      background: #ffea00;
+      border-radius: 50%;
+      box-shadow: 1px 1px 0 #000;
+    }
+
+    .door-tunnel {
+      position: absolute;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: radial-gradient(circle, #00e5ff 10%, #8a2be2 50%, #000 90%);
+      z-index: 0;
+    }
+
+    .door-container.open .door-panel {
+      transform: rotateY(-105deg);
+    }
+  </style>
+</head>
+<body>
+
+<div id="game-container">
+  <!-- HUD Header -->
+  <div class="hud">
+    <div>
+      <span style="font-size: 7px; color: #888; display:block; margin-bottom: 3px;">BUTTON LIVES</span>
+      <div class="lives-container" id="lives-display">
+        <div class="life-symbol" title="Botón 1">🔘</div>
+        <div class="life-symbol" title="Botón 2">🔘</div>
+        <div class="life-symbol" title="Botón 3">🔘</div>
+      </div>
+    </div>
+    <div class="controls-hint">
+      <span style="color:var(--accent-coraline);">CORALINE:</span> A/D (Mover) W (Saltar)<br>
+      <span style="color:var(--accent-wybie);">WYBIE:</span> ◄/► (Mover) ▲ (Saltar)
+    </div>
+    <div class="score-area">
+      <div class="score">PTS: <span id="score-val">0000</span></div>
+      <button class="btn btn-restart" id="global-reset-btn">🔄 REINICIAR</button>
+    </div>
+  </div>
+
+  <!-- Canvas de Plataformas -->
+  <canvas id="gameCanvas" width="800" height="350"></canvas>
+
+  <!-- Overlay Interactivo de Puzzle -->
+  <div class="puzzle-overlay" id="puzzle-overlay">
+    <div>
+      <h2 class="puzzle-title" id="puzzle-title">TERMINAL DE ESPECIFICACIÓN DE SOFTWARE</h2>
+      <div class="puzzle-desc" id="puzzle-desc">Descripción del desafío...</div>
+    </div>
+
+    <div class="puzzle-board">
+      <div class="slots-container" id="slots-container"></div>
+      <div class="pieces-container" id="pieces-container"></div>
+    </div>
+
+    <div class="feedback" id="feedback-msg"></div>
+
+    <div class="puzzle-controls">
+      <button class="btn btn-hint" id="hint-btn">❓ PISTA CONTEXTUAL</button>
+      <button class="btn btn-next" id="next-btn">CONTINUAR NIVELES ➔</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Pistas / Door / GameOver -->
+<div class="modal" id="modal">
+  <div class="modal-content">
+    <h3 id="modal-title" style="color: var(--accent-coraline); font-size: 10px; margin: 0;">MENSAJE</h3>
+    
+    <div class="door-container" id="door-box">
+      <div class="door-tunnel"></div>
+      <div class="door-panel" id="door-panel">
+        <div class="door-knob"></div>
+      </div>
+    </div>
+
+    <p id="modal-body">Texto descriptivo...</p>
+    <button class="btn" id="modal-close-btn">ENTENDIDO</button>
+  </div>
+</div>
+
+<script>
+  // Web Audio API
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  function playSound(type) {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(audioCtx.destination);
+
+    if (type === 'jump') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(400, audioCtx.currentTime + 0.1);
+      gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+    } else if (type === 'success') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(260, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(520, audioCtx.currentTime + 0.15);
+      gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.15);
+    } else if (type === 'door') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(80, audioCtx.currentTime);
+      osc.frequency.linearRampToValueAtTime(220, audioCtx.currentTime + 0.4);
+      gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+    } else if (type === 'error') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(180, audioCtx.currentTime);
+      osc.frequency.linearRampToValueAtTime(70, audioCtx.currentTime + 0.2);
+      gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+    }
+  }
+
+  // Niveles con respuestas bien completas, cortas pero exactas
+  const levelsData = [
+    {
+      title: "NIVEL 1: ¿Qué es Software?",
+      desc: "Conecta la definición exacta de Software para activar el primer terminal.",
+      hint: "Software = Conjunto intangible de programas, datos e instrucciones ejecutables.",
+      slots: [{ id: "s1", match: "p1", label: "Definición Exacta de Software" }],
+      pieces: [
+        { id: "p1", text: "Conjunto de programas, datos e instrucciones intangibles que indican al hardware cómo ejecutar tareas." },
+        { id: "p_err", text: "Estructura física, tarjetas electrónicas y dispositivos periféricos conectados al equipo." }
+      ],
+      terminalPos: { x: 380, y: 240 }
+    },
+    {
+      title: "NIVEL 2: ¿Qué es una Licencia de Software?",
+      desc: "Establece el marco legal para autorizar el uso del programa.",
+      hint: "Licencia = Contrato legal que fija términos, derechos y restricciones de uso.",
+      slots: [{ id: "s1", match: "p1", label: "Licencia de Software" }],
+      pieces: [
+        { id: "p_err", text: "Documentación técnica que describe la arquitectura interna del código fuente." },
+        { id: "p1", text: "Contrato legal que establece los derechos, condiciones y restricciones para usar, modificar o distribuir el software." }
+      ],
+      terminalPos: { x: 380, y: 160 }
+    },
+    {
+      title: "NIVEL 3: Tipos de Licencia de Software",
+      desc: "Clasifica los dos modelos principales de licenciamiento.",
+      hint: "Propietaria = Privativa/Código Cerrado. Open Source = Libre/Código Abierto.",
+      slots: [
+        { id: "s1", match: "p1", label: "Modelo Privativo" },
+        { id: "s2", match: "p2", label: "Modelo Libre" }
+      ],
+      pieces: [
+        { id: "p2", text: "Open Source / Libre: Permite acceso al código fuente, modificación y redistribución comunitaria." },
+        { id: "p1", text: "Propietaria / Privativa: Código cerrado; restringe copia, modificación o redistribución sin autorización." }
+      ],
+      terminalPos: { x: 380, y: 240 }
+    },
+    {
+      title: "NIVEL 4: ¿Cuáles son las más adecuadas y por qué?",
+      desc: "Asocia la intención del proyecto con la licencia adecuada.",
+      hint: "MIT = Adopción masiva y colaboración. Propietaria = Control comercial y protección PI.",
+      slots: [
+        { id: "s1", match: "p1", label: "Monetización Directa" },
+        { id: "s2", match: "p2", label: "Adopción y Colaboración" }
+      ],
+      pieces: [
+        { id: "p2", text: "Open Source (MIT/GPL): Adecuada para acelerar adopción, recibir aportes comunitarios y estandarizar código." },
+        { id: "p1", text: "Propietaria: Adecuada para resguardar la propiedad intelectual y comercializar un producto de código exclusivo." }
+      ],
+      terminalPos: { x: 380, y: 160 }
+    }
+  ];
+
+  // Canvas
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  let currentLevel = 0;
+  let score = 0;
+  let lives = 3;
+  let puzzleActive = false;
+  let matchedCount = 0;
+
+  const keys = {};
+
+  // Entidades
+  const coraline = { x: 40, y: 280, w: 22, h: 36, vx: 0, vy: 0, grounded: false };
+  const wybie = { x: 80, y: 280, w: 22, h: 36, vx: 0, vy: 0, grounded: false };
+
+  const platforms = [
+    { x: 0, y: 320, w: 800, h: 30 },
+    { x: 200, y: 260, w: 120, h: 15 },
+    { x: 480, y: 260, w: 120, h: 15 },
+    { x: 340, y: 190, w: 120, h: 15 }
+  ];
+
+  window.addEventListener('keydown', e => { keys[e.code] = true; });
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+  function gameLoop() {
+    updatePhysics();
+    renderCanvas();
+    requestAnimationFrame(gameLoop);
+  }
+
+  function updatePhysics() {
+    if (puzzleActive) return;
+
+    // Coraline
+    if (keys['KeyA']) coraline.vx = -3;
+    else if (keys['KeyD']) coraline.vx = 3;
+    else coraline.vx = 0;
+
+    if (keys['KeyW'] && coraline.grounded) {
+      coraline.vy = -8.5; coraline.grounded = false; playSound('jump');
+    }
+
+    // Wybie
+    if (keys['ArrowLeft']) wybie.vx = -3;
+    else if (keys['ArrowRight']) wybie.vx = 3;
+    else wybie.vx = 0;
+
+    if (keys['ArrowUp'] && wybie.grounded) {
+      wybie.vy = -8.5; wybie.grounded = false; playSound('jump');
+    }
+
+    [coraline, wybie].forEach(p => {
+      p.vy += 0.4;
+      p.x += p.vx; p.y += p.vy;
+
+      if (p.x < 0) p.x = 0;
+      if (p.x + p.w > canvas.width) p.x = canvas.width - p.w;
+
+      p.grounded = false;
+      platforms.forEach(plat => {
+        if (p.x < plat.x + plat.w && p.x + p.w > plat.x &&
+            p.y + p.h >= plat.y && p.y + p.h <= plat.y + 10 && p.vy >= 0) {
+          p.grounded = true; p.vy = 0; p.y = plat.y - p.h;
+        }
+      });
+    });
+
+    const term = levelsData[currentLevel].terminalPos;
+    const cNear = Math.abs((coraline.x + coraline.w/2) - term.x) < 30 && Math.abs((coraline.y + coraline.h/2) - term.y) < 30;
+    const wNear = Math.abs((wybie.x + wybie.w/2) - term.x) < 30 && Math.abs((wybie.y + wybie.h/2) - term.y) < 30;
+
+    if (cNear || wNear) openPuzzle();
+  }
+
+  function renderCanvas() {
+    ctx.fillStyle = '#030406';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Plataformas
+    platforms.forEach(p => {
+      ctx.fillStyle = '#151928';
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.strokeStyle = '#8a2be2';
+      ctx.strokeRect(p.x, p.y, p.w, p.h);
+    });
+
+    // Puerta Secreta / Terminal
+    const term = levelsData[currentLevel].terminalPos;
+    ctx.fillStyle = '#00e5ff';
+    ctx.fillRect(term.x - 12, term.y - 16, 24, 32);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(term.x - 10, term.y - 14, 20, 28);
+    ctx.fillStyle = '#ffea00';
+    ctx.fillRect(term.x + 4, term.y, 3, 3);
+
+    // Dibujar Sprites Fieles a Coraline y Wybie
+    drawCoraline(coraline.x, coraline.y);
+    drawWybie(wybie.x, wybie.y);
+  }
+
+  // Sprite Mejorado Coraline: Chubasquero Amarillo + Cabello Azul
+  function drawCoraline(x, y) {
+    // Cabello Azul
+    ctx.fillStyle = '#0077ff';
+    ctx.fillRect(x, y, 22, 12);
+    ctx.fillRect(x - 2, y + 4, 6, 12); // Pelo suelto
+
+    // Cara
+    ctx.fillStyle = '#ffdbac';
+    ctx.fillRect(x + 4, y + 6, 14, 10);
+
+    // Ojos de Botón
+    ctx.fillStyle = '#000';
+    ctx.fillRect(x + 6, y + 9, 3, 3);
+    ctx.fillRect(x + 13, y + 9, 3, 3);
+
+    // Chubasquero Amarillo
+    ctx.fillStyle = '#ffd700';
+    ctx.fillRect(x + 2, y + 16, 18, 14);
+
+    // Botas de Agua
+    ctx.fillStyle = '#cc1100';
+    ctx.fillRect(x + 4, y + 30, 5, 6);
+    ctx.fillRect(x + 13, y + 30, 5, 6);
+  }
+
+  // Sprite Mejorado Wybie: Casco Esqueleto/Oscuro + Chaqueta Rayada
+  function drawWybie(x, y) {
+    // Casco / Cabeza con Máscara
+    ctx.fillStyle = '#222';
+    ctx.fillRect(x + 2, y, 18, 14);
+    // Detalle Máscara Esqueleto
+    ctx.fillStyle = '#eee';
+    ctx.fillRect(x + 5, y + 4, 4, 4);
+    ctx.fillRect(x + 13, y + 4, 4, 4);
+
+    // Chaqueta Oscura de Trabajo
+    ctx.fillStyle = '#3a4735';
+    ctx.fillRect(x + 2, y + 14, 18, 16);
+    // Reflectantes
+    ctx.fillStyle = '#ff9e00';
+    ctx.fillRect(x + 2, y + 20, 18, 3);
+
+    // Pantalón y Botas
+    ctx.fillStyle = '#111';
+    ctx.fillRect(x + 4, y + 30, 5, 6);
+    ctx.fillRect(x + 13, y + 30, 5, 6);
+  }
+
+  // Overlay Puzzle
+  function openPuzzle() {
+    if (puzzleActive) return;
+    puzzleActive = true;
+
+    const lvl = levelsData[currentLevel];
+    document.getElementById('puzzle-title').textContent = lvl.title;
+    document.getElementById('puzzle-desc').textContent = lvl.desc;
+    document.getElementById('feedback-msg').textContent = "";
+    document.getElementById('next-btn').style.display = "none";
+    document.getElementById('puzzle-overlay').classList.add('active');
+
+    matchedCount = 0;
+
+    const slotsContainer = document.getElementById('slots-container');
+    slotsContainer.innerHTML = "";
+    lvl.slots.forEach(s => {
+      const slotEl = document.createElement('div');
+      slotEl.className = 'slot';
+      slotEl.dataset.id = s.id;
+      slotEl.dataset.match = s.match;
+      slotEl.textContent = s.label;
+
+      slotEl.addEventListener('dragover', e => { e.preventDefault(); slotEl.classList.add('highlight'); });
+      slotEl.addEventListener('dragleave', () => slotEl.classList.remove('highlight'));
+      slotEl.addEventListener('drop', handleDrop);
+
+      slotsContainer.appendChild(slotEl);
+    });
+
+    const piecesContainer = document.getElementById('pieces-container');
+    piecesContainer.innerHTML = "";
+    const shuffled = [...lvl.pieces].sort(() => Math.random() - 0.5);
+    shuffled.forEach(p => {
+      const pieceEl = document.createElement('div');
+      pieceEl.className = 'piece';
+      pieceEl.draggable = true;
+      pieceEl.dataset.id = p.id;
+      pieceEl.textContent = p.text;
+
+      pieceEl.addEventListener('dragstart', e => {
+        e.dataTransfer.setData('text/plain', p.id);
+      });
+
+      piecesContainer.appendChild(pieceEl);
+    });
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    const slotEl = e.currentTarget;
+    slotEl.classList.remove('highlight');
+    const pieceId = e.dataTransfer.getData('text/plain');
+    const pieceEl = document.querySelector(`.piece[data-id="${pieceId}"]`);
+
+    if (!pieceEl || slotEl.classList.contains('correct')) return;
+
+    if (slotEl.dataset.match === pieceId) {
+      playSound('success');
+      slotEl.classList.add('correct');
+      slotEl.textContent = pieceEl.textContent;
+      pieceEl.remove();
+      matchedCount++;
+      score += 300;
+      document.getElementById('score-val').textContent = String(score).padStart(4, '0');
+
+      if (matchedCount === levelsData[currentLevel].slots.length) {
+        document.getElementById('feedback-msg').textContent = "¡EXACTO! Definición encajada con precisión.";
+        document.getElementById('feedback-msg').className = "feedback";
+        document.getElementById('next-btn').style.display = "inline-block";
+      }
+    } else {
+      playSound('error');
+      lives--;
+      updateLives();
+      document.getElementById('feedback-msg').textContent = "¡INCORRECTO! Revisa la definición exacta.";
+      document.getElementById('feedback-msg').className = "feedback error";
+
+      if (lives <= 0) {
+        showModal("GAME OVER", "Te has quedado sin botones del Zodíaco.", false);
+        resetGame();
+      }
+    }
+  }
+
+  function updateLives() {
+    const symbols = document.getElementById('lives-display').children;
+    for (let i = 0; i < symbols.length; i++) {
+      if (i >= lives) symbols[i].classList.add('lost');
+      else symbols[i].classList.remove('lost');
+    }
+  }
+
+  function resetGame() {
+    lives = 3;
+    score = 0;
+    currentLevel = 0;
+    document.getElementById('score-val').textContent = "0000";
+    updateLives();
+    closePuzzle();
+    resetPositions();
+  }
+
+  function resetPositions() {
+    coraline.x = 40; coraline.y = 280; coraline.vx = 0; coraline.vy = 0;
+    wybie.x = 80; wybie.y = 280; wybie.vx = 0; wybie.vy = 0;
+  }
+
+  function closePuzzle() {
+    puzzleActive = false;
+    document.getElementById('puzzle-overlay').classList.remove('active');
+  }
+
+  function showModal(title, text, openDoor = false) {
+    document.getElementById('modal-title').textContent = title;
+    document.getElementById('modal-body').textContent = text;
+    
+    const doorBox = document.getElementById('door-box');
+    const modalEl = document.getElementById('modal');
+    modalEl.style.display = "flex";
+
+    if (openDoor) {
+      doorBox.style.display = "block";
+      setTimeout(() => {
+        doorBox.classList.add('open');
+        playSound('door');
+      }, 200);
+    } else {
+      doorBox.style.display = "none";
+      doorBox.classList.remove('open');
+    }
+  }
+
+  // Controladores de Botones
+  document.getElementById('hint-btn').addEventListener('click', () => {
+    showModal("PISTA CONTEXTUAL", levelsData[currentLevel].hint, false);
+  });
+
+  document.getElementById('modal-close-btn').addEventListener('click', () => {
+    document.getElementById('modal').style.display = "none";
+  });
+
+  document.getElementById('global-reset-btn').addEventListener('click', () => {
+    resetGame();
+  });
+
+  document.getElementById('next-btn').addEventListener('click', () => {
+    closePuzzle();
+    currentLevel++;
+    if (currentLevel < levelsData.length) {
+      resetPositions();
+    } else {
+      showModal("¡PUERTA SECRETA ABIERTA!", `¡Has completado toda la Especificación de Software! Puntuación final: ${score} PTS.`, true);
+      resetGame();
+    }
+  });
+
+  // Iniciar
+  gameLoop();
+</script>
+</body>
+</html>
